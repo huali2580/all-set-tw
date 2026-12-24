@@ -165,3 +165,4 @@
 本專案採用 [MIT License](LICENSE)，並保留原專案的著作權與授權聲明。
 
 > 本專案以 [kevchentw/taiwan-fin-hub](https://github.com/kevchentw/taiwan-fin-hub) 為基礎發展而來。感謝原作者與貢獻者奠定專案基礎。
+<!-- update trigger 2026-12-24 -->
