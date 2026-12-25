@@ -36,11 +36,15 @@ export function filterActivities(
   return items.filter((item) => {
     const itemFlow = activityCashFlow(item);
     const matchesFlow = filters.flow === "all" || itemFlow === filters.flow;
+    // 手動記錄的 source 是 "bank"（現金），但銀行／信用卡分頁只顯示
+    // 真正的銀行轉賬與刷卡記錄；手動記錄只出現在「全部」與「手動」。
     const matchesSource =
       filters.source === "all" ||
-      item.source === filters.source ||
-      (filters.source === "invoice" && Boolean(item.invoiceId)) ||
-      (filters.source === "manual" && item.manual === true);
+      (filters.source === "manual"
+        ? item.manual === true
+        : filters.source === "invoice"
+          ? item.source === "invoice" || Boolean(item.invoiceId)
+          : item.source === filters.source && item.manual !== true);
     const matchesSearch =
       !normalizedSearch ||
       `${item.title} ${item.subtitle} ${item.institutionName ?? ""} ${item.accountName ?? ""} ${item.category} ${item.searchText ?? ""} ${item.note ?? ""}`
