@@ -109,6 +109,10 @@
     missingLinkedTransactionIds,
   } from "@/data/activity/matching";
   import { getActivityDataStatus } from "./model/load-status";
+  import {
+    activitySourceLabel,
+    activitySourceNameTitle,
+  } from "./model/source-label";
   import { createCategorySheet } from "./model/category-sheet.svelte";
   import {
     flowAmountSign,
@@ -1070,17 +1074,7 @@
     if (linkedTransactions.isError) void linkedTransactions.refetch();
     if (trades.isError) void trades.refetch();
   }
-  function sourceLabel(item: ActivityItem) {
-    const label = {
-      bank: "銀行",
-      card: "信用卡",
-      investment: "投資",
-      invoice: "發票",
-    }[item.source];
-    return item.source !== "invoice" && item.invoiceId
-      ? `${label}＋發票`
-      : label;
-  }
+  const sourceLabel = activitySourceLabel;
   function activityKey(item: ActivityItem) {
     return `${item.source}-${item.id}`;
   }
@@ -1987,7 +1981,7 @@
               <div class="mt-3 grid gap-3">
                 {#if transaction}<div class="rounded-xl bg-steel/10 p-4">
                     <p class="text-caption font-semibold text-steel">
-                      銀行／信用卡原始名稱
+                      {activitySourceNameTitle(detailItem)}
                     </p>
                     <p class="mt-1 break-words font-semibold">
                       {mappingMerchant(transaction)}
