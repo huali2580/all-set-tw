@@ -15,13 +15,13 @@ Connector 採三層 registry，直接提供自家存款帳戶的銀行另有存�
 
 `ConnectorId` 由 `connectorCatalog` 的 key 推得；catalog 每筆 `id` 必須與 key 相同。Config 與 Worker runtime registry 都必須以 `Record<ConnectorId, ...>` 宣告，新增 catalog 項目後，TypeScript 應立即指出尚未補齊的 config 或 runtime。
 
-Catalog 的 `bankCode` 是直接存款銀行代碼的唯一來源：前端資產依銀行分組、API 顯示的銀行名稱、跨來源帳戶比對，以及集保交割帳戶連結直接存款帳戶（`linkCanonicalBankAccountsStatement`）都由此推得；非銀行或尚未接入跨來源存款比對的來源填 `null`。同步通知的來源名稱直接使用 catalog 的 `title`。
+Catalog 的 `bankCode` 是直接存款銀行代碼的唯一來源：前端資產依銀行分組、API 顯示的銀行名稱、跨來源帳戶比對，以及集保交割帳戶連結直接存款帳戶（`linkCanonicalBankAccountsStatement`）都由此推得；非銀行或尚未接入跨來源存款比對的來源填 `null`。同一帳戶預設以直接存款來源為準；只抓餘額、沒有存款交易明細的來源（目前為華南）登記在 `deposit-source-registry.ts` 的 `balanceOnlyBankConnectorIds`，集保有同一帳戶時改以集保為準，否則集保的交易明細會跟著被隱藏。同步通知的來源名稱直接使用 catalog 的 `title`。
 
 宣告 `bankCode` 的來源，存款帳戶 sourceId 必須遵守 `bank:<connectorId>:<帳號或末四碼>:...` 約定：第三段是完整帳號或末四碼（可為 `unknown`），其後可接帳號雜湊、幣別等識別段。`deposit-source-registry.ts` 依此約定取出帳號段，用於推得 `bank_accounts.account_last4` 與顯示「末四碼／末五碼」。既有格式無法遵守時（例如王道多一段帳戶類型），在來源 `protocol.ts` 匯出解析函式並註冊於該 registry 的 `depositAccountOverrides`；第三段不是帳號或末四碼（例如將來銀行使用帳號雜湊）的來源不得宣告 `bankCode`。`features/bank/display.ts` 不逐一判斷來源。
 
 各來源的同步、connector、protocol、API client 與專用配對／修復集中於 `apps/worker/src/sources/<connectorId>`。電子發票與集保使用該目錄的 `sync.ts`／`run-repository.ts` 執行 Queue 分段同步；runtime registry 的 `run` 拒絕單次呼叫，避免繞過 durable run 的進度與鎖。手動同步控制、排程、報告與共用資料寫入仍位於 `features/sync`。
 
-前端資料來源頁直接使用 `connectorList`（依 catalog 宣告順序排列）顯示名稱、說明與順序，設定表單直接使用 catalog 的 `credentialFields`（`key`、標籤與 `text`／`password`／`select` 輸入類型），前端不另外維護 connector 清單或欄位標籤。`select` 欄位須提供 `options`（`value`／`label`），第一個選項為預設值；欄位未設定視同預設，不算憑證不完整，也不列入 `resetOnCredentialChangeFields`（否則會清掉剛送出的值）。例如台北富邦的 `loginMode`（一般登入／信用卡網路會員）。catalog 依資料來源加入的時間排列，越新越下面；新增 connector 一律加在 catalog 末尾。
+前端資料來源頁直接使用 `connectorList`（依 catalog 宣告順序排列）顯示名稱、說明與順序，設定表單直接使用 catalog 的 `credentialFields`（`key`、標籤與 `text`／`password`／`select` 輸入類型），前端不另外維護 connector 清單或欄位標籤。標籤不足以避免填錯時，以選填的 `hint` 在欄位下方補充說明。`select` 欄位須提供 `options`（`value`／`label`），第一個選項為預設值；欄位未設定視同預設，不算憑證不完整，也不列入 `resetOnCredentialChangeFields`（否則會清掉剛送出的值）。例如台北富邦的 `loginMode`（一般登入／信用卡網路會員）。catalog 依資料來源加入的時間排列，越新越下面；新增 connector 一律加在 catalog 末尾。
 
 ## 連接模式
 
@@ -92,6 +92,8 @@ Schema 需要涵蓋同步期間會持久化的 secret state，否則 Zod parse �
 | 準備登入頁   | 使用 `prepareBrowserLoginWithRetry` 的來源，只在送出登入前復原分頁、表單或驗證碼載入。每次最多 60 秒，最多三次，取得與等待共用 180 秒預算，來源較短的期限優先。                                                                                                          | 先確認舊 session 已關閉才重開。人工驗證沿用原 session，帳密遭拒、登入結果不明或已知維護時停止。 |
 | 已登入後查詢 | `retryPostLoginStep` 在同一 session 內，對可重入的讀取步驟遇到暫時逾時或網路錯誤時補試一次。                                                                                                                                                                             | 需要重新登入、人工操作、session 已關閉或資料格式不符時結束。                                    |
 
+登入頁沒有密碼欄位、只顯示「暫停登入服務」公告時，回報「銀行暫停登入服務」並停止重試；仍有密碼欄位時視為預告，不影響登入。
+
 容量錯誤使用共用的 `BROWSER_BUSY` 與等待秒數。登入頁準備與登入後查詢沿用整次同步期限。診斷只記錄階段、耗時、狀態碼與已去除敏感資訊的路徑。
 
 ## 正規化資料契約
@@ -101,15 +103,15 @@ Schema 需要涵蓋同步期間會持久化的 secret state，否則 Zod parse �
 - `sourceId` 必須在重複同步間穩定。一般交易不得使用本次同步時間產生 ID。
 - `BankBalanceSnapshot.accountId`、`BankTransaction.accountId` 與 `CreditCardBill.accountId` 必須等於對應 `BankAccount.sourceId`。
 - 日期使用 ISO 8601；帳單期間使用 `YYYY-MM`；幣別使用大寫代碼。
-- 存款帳戶名稱：銀行提供帳戶種類、別名或暱稱時，以 `sources/deposit-account-name.ts` 的 `depositAccountName` 組成「名稱 末四碼 xxxx」，方便分辨同銀行的多個帳戶；沒有名稱時沿用各來源的預設名稱。API 顯示層（`features/bank/display.ts`）只保留名稱與末碼以空格分隔、且末碼與 sourceId 帳號結尾一致的名稱（定存也不再重複附加末碼），其他名稱改顯示 sourceId 推得的「末四碼／末五碼 xxxx」。目前使用的欄位：台新 `accountTypeName`／`ACCT_TYPE_NAME`、永豐 `AcctText`、國泰 `accountTypeName`、玉山 `alias`、中信 `accountNickName`、兆豐 `NAME`、華南帳戶類別、第一銀行暱稱、新光暱稱或產品名、凱基暱稱或帳戶類別、王道 `aliasName`／`accountName`／`productName`（名稱可能帶完整帳號，先移除 6 碼以上數字再組合）；富邦、遠東商銀沿用既有「類別 末四碼」名稱；彰化銀行為固定的「新臺幣活存／外幣活存 幣別 末四碼」。
+- 存款帳戶名稱：銀行提供帳戶種類、別名或暱稱時，以 `sources/deposit-account-name.ts` 的 `depositAccountName` 組成「名稱 末四碼 xxxx」，方便分辨同銀行的多個帳戶；沒有名稱時沿用各來源的預設名稱。API 顯示層（`features/bank/display.ts`）只保留名稱與末碼以空格分隔、且末碼與 sourceId 帳號結尾一致的名稱（定存也不再重複附加末碼），其他名稱改顯示 sourceId 推得的「末四碼／末五碼 xxxx」。目前使用的欄位：台新 `accountTypeName`／`ACCT_TYPE_NAME`、永豐 `AcctText`、國泰 `accountTypeName`、玉山 `alias`、中信 `accountNickName`、兆豐 `NAME`、華南帳戶類別、第一銀行暱稱、新光暱稱或產品名、凱基暱稱或帳戶類別、王道 `aliasName`／`accountName`／`productName`（名稱可能帶完整帳號，先移除 6 碼以上數字再組合）；富邦、遠東商銀沿用既有「類別 末四碼」名稱；彰化銀行為固定的「新臺幣活存／外幣活存 幣別 末四碼」；集保使用 `accountType`，沒有帳戶種類時只顯示「末四碼 xxxx」，不使用末五碼。
 - 貸款帳戶名稱：各來源一律以 `sources/loan-account-name.ts` 的 `loanAccountName` 依 `loanCategory` 組成「信用貸款／房屋貸款／其他貸款 末四碼 xxxx」（分類未知為「貸款」，缺末四碼時只顯示分類），不使用銀行自帶的產品名稱；銀行產品名稱如需保留，寫入 `raw.productName`。
 - `BankTransaction.authorizedAt` 與 `Invoice.invoiceDate`：來源只有日期時使用 `YYYY-MM-DD`；來源確實提供時間時使用含明確時區的 ISO timestamp。不得以補上的午夜或同步時間假造交易時間；台灣來源未標時區的交易時間以 `+08:00` 解讀。
 - 補充交易時間時須保留既有 `sourceId` 算法；`postedDate` 維持入帳日期用途。未入帳轉已入帳或重新同步只提供日期時，須保留同筆交易原有的可靠時間。
 - 多張卡共用一個信用卡帳戶時，以 `BankTransaction.cardLast4` 標示實際刷卡的末四碼；只有能唯一對應到具名卡片時才填 `cardName`，無法確定就留空，不猜測。兩者只供顯示（交易帳戶名稱顯示為「卡名 · 末四碼」，缺卡名時為「帳戶名稱 · 末四碼」），不得納入 `sourceId`、配對或負債計算，也不改變帳戶與帳單的拆分方式。
   - 共用帳戶名稱不得使用其中一張卡的卡名或末四碼。
   - 目前中信、台新、永豐填卡名與末四碼：中信對照 `cardDataList`；台新取 `cardname`／`order` 去除遮蔽卡號後的文字，同一末四碼出現不同名稱時不填，已入帳沿用同卡名稱；永豐取每筆交易自帶的 `CardName`／`CARDNAME`，但帳單繳款（`自扣`／`繳款`）可能掛在任一張卡下，兩個欄位都不填。
-  - 玉山、兆豐、華南、富邦、遠東商銀、彰化銀行只填末四碼；繳款等不帶卡號的列留空。
-  - 第一銀行以卡片帳戶區分，不需這兩個欄位；國泰、新光的交易資料沒有卡號，未填。
+  - 玉山、兆豐、華南、第一銀行、富邦、遠東商銀、彰化銀行只填末四碼；繳款等不帶卡號的列留空。
+  - 國泰、新光的交易資料沒有卡號，未填。
 - 支出與負債為負，退款與入帳為正。
 - `raw` 只能保留遮罩或白名單資料，主要功能不得依賴 raw shape。
 - 存款帳戶因銀行明確回覆無查詢權限而只同步餘額時，設定 `BankAccount.transactionsUnavailableReason = "no_permission"`；查詢失敗或回應不完整時不得以此代替錯誤。每次同步都會覆寫，查得到明細時保持 `undefined`，讓權限恢復後自動清除。
@@ -153,7 +155,7 @@ Migration `0091` 一次性合併已共存的中信舊帳單副本、永豐與華
 既有關係及已占用的目標不重新分配，來源消失不表示取消，未配對資料持續保存及顯示。
 所有信用卡 `pending` 授權若超過 `STALE_CARD_AUTHORIZATION_MAX_DAYS`（14）天（依該帳戶已同步到的基準日計算，
 而非系統當下日期）仍未配對到入帳明細（常見於自助加油預授權、分期付款總額或取消授權），查詢期會標記
-`stalePending` 並預設不計入收支，但仍保留於活動清單供檢視或手動恢復計入。
+`stalePending` 並預設不計入收支，但仍可從活動頁的不計入收支清單檢視或手動恢復計入。
 中信先使用可靠授權碼，明確不同的授權碼禁止基本配對；永豐精確配對後保留外幣／調整金額策略。
 預授權後才請款（網購出貨、飯店等）的明細消費日會晚於授權日。所有同日配對完成後，各來源再以
 `matchCrossDayCardAuthorizations` 配對剩下的資料：同帳戶、同卡、同幣別同額，明細消費日晚於授權日
@@ -250,6 +252,8 @@ npm run build
 
 集保的銀行與投資交易按頁擷取，每段最多處理一頁。同一來源的不同 scope 共用鎖及進行中的 run。排程需要 OTP 時，以 `needs_user_action` 結案；使用者提交 OTP 後，在該次手動請求內驗證。排隊、續跑、寫入與失敗結案見[集保分段同步](002-backend-architecture.md#集保分段同步)。
 
+銀行未提供幣別的帳戶，集保回傳 `currency: "NAN"`。不可推定為臺幣：餘額為 0 時以 `inactive_at` 停用、不顯示，仍照常寫入餘額快照；餘額不為 0 時照常顯示，之後有餘額也會自動恢復。既有帳戶由 migration `0095` 停用。
+
 ### 玉山銀行
 
 - **登入**：新版網銀走 `/esb/`，欄位為 `input[name="id"]`、`input[name="userName"]`、`input[name="pxssword"]`。重複登入代碼 `9005` 時再送一次「確定登入」。
@@ -260,7 +264,9 @@ npm run build
 - **繳款狀態**：`getCardOverview` 的 `creditCardFeePaid` 為 `true` 時本期帳單標為已繳，為 `false` 時標為待繳，欄位缺漏或非布林值時維持未知。已繳的正額帳單不再計入負債，仍保留未出帳消費與負額帳單的溢繳；帳單保留原應繳金額。
 - **共用信用卡帳戶**：玉山所有實體卡共用帳單與負債，統一寫入單一共用帳戶 `credit:esun:main`（名稱固定為「玉山信用卡」），各筆刷卡明細保留原 `sourceId` 格式並填寫 `cardLast4` 區分卡片。
 - **交易識別**：即時授權與之後的入帳沿用消費日期、商店、金額與卡片組成 `sourceId`，授權時間只補在 `authorizedAt`。`raw.esunFeed` 標記來源為 `realtime` 或 `history`；同名的即時紀錄併入明細並補上時間。
-- **授權配對**：即時紀錄常以支付通道命名（如 `LINEPAY*…`），明細則是特店名稱，因此以共用配對連結，不比對名稱。明細保留正式名稱，只補入授權時間（跨日配對不補，保留明細消費日）；首次配對時移轉授權的分類、計算偏好與發票關係。即時授權先連到未入帳明細，再連到正式入帳，同一個 batch 依序移轉。沒有 `esunFeed` 的舊資料以「待入帳且 `authorized_at` 含時間」判定為即時授權；卡號不明不配對。同日多筆同額消費的時間可能對調，筆數與金額正確。
+- **入帳狀態**：刷卡明細（`history`）的「未入帳」是已請款但尚未結帳，結帳後才改為「已入帳」，因此明細一律寫為 `posted`；只有即時消費（`realtime`）寫為 `pending`。銀行原始狀態保留在 `raw.acfg`。
+- **結帳銜接**：結帳後店名改變會產生新的 `sourceId`。舊的未結帳列已離開本次明細，且同次首度出現同卡、同日、同額的「已入帳」明細時，將舊列轉為 `pending` 並指向正式明細，只顯示一筆，授權時間、分類、備註、發票與定期支出設定照常移轉。兩者曾同時存在時視為不同消費，不合併。已銜接或已結帳的明細不會被晚到的未結帳資料覆寫。
+- **授權配對**：即時紀錄常以支付通道命名（如 `LINEPAY*…`），明細則是特店名稱，因此以共用配對連結，不比對名稱。明細保留正式名稱，只補入授權時間（跨日配對不補，保留明細消費日）；首次配對時移轉授權的分類、計算偏好與發票關係。即時授權直接連到明細；舊版以 `pending` 保存的未結帳明細在下次同步時沿用原識別碼升級為 `posted`。沒有 `esunFeed` 的舊資料以「待入帳且 `authorized_at` 含時間」判定為即時授權；卡號不明不配對。同日多筆同額消費的時間可能對調，筆數與金額正確。
 
 ### 國泰世華銀行
 
@@ -435,8 +441,9 @@ Richart 帳戶是否出現在同一份存款清單、人工驗證流程與部署
 
 #### App 版本與登入
 
-- **版本**：`appVer` 須與 Google Play 台灣版公開的 Android 套件版本一致（目前 `5.2.30`），`webVer` 使用 `UtilsService.getWebVersion()` 的回傳值（目前 `(1117)`），不以商店更新日期推測。版本落後時，登入或「我的貸款」等功能會回 `SVC` `0131` 要求更新。
+- **版本**：`appVer` 須與 Google Play 台灣版公開的 Android 套件版本一致（目前 `5.2.31`），`webVer` 使用 `UtilsService.getWebVersion()` 的回傳值（目前 `(1208)`），不以商店更新日期推測。版本落後時，登入或「我的貸款」等功能會回 `SVC` `0131` 要求更新。
 - **登入參數**：`/twrbm-general/ot001/010` 的 `rqData` 須另帶 `version`（同 `appVer`）、`twoStageVerify: true`、`userAgent` 與 `checkDeviceShare: "Y"`；envelope 的 `appVer` 不能代替 `version`。`userAgent` 與 HTTP `User-Agent` 使用與連接器裝置資訊一致的 Android WebView 值。
+- **登入 ID**：`custId` 送出前去除前後空白並轉大寫。外籍人士的登入 ID 是西元生日 8 碼加銀行提供的 3 碼英文字，不是居留證號，設定欄位以 `hint` 提醒。填錯時登入回 `SVC/9904`；官方 App 沒有這個代碼的說明，「查無登入資料」依銀行客服與使用者更正後成功的回報判讀。
 - **裝置識別**：首次同步在任何銀行請求前產生 `deviceCode` UUID，首次握手後保存銀行發出的 `deviceSeed`，兩者都以設定版本 CAS 寫入 `encrypted_config`；之後所有請求沿用，不以新握手的 seed 覆蓋。初始化、登入或驗證失敗也保留；修改密碼只清除 `pendingSession` 與 `passwordChangeRecommended`，修改身分證字號或使用者代號才另外清除 `deviceCode`、`deviceSeed`。銀行把未綁定設備的行銀視為陌生裝置，App 核准只完成當次登入；連接器沒有做設備綁定或網銀信任登記，行銀握手也回傳空 seed，因此目前每次同步都需要核准。
 - **兩階段驗證**：回應含 `isTwoStageLogin: true` 時，把這次登入的 OAuth／驗證 token、seed、clientNo、原始加密登入資料、驗證方式與期限存入 `encrypted_config.pendingSession`，期限依 `twoStageCountDownSec`，最多五分鐘。不保存 OTP、Email、Email 驗證識別或完整回應，也不放入 `sync_cursor`、公開設定、錯誤或日誌。設定 API 只提供驗證中狀態、App／Email 方式與到期時間。
 - 手動同步接續同一次登入，不重新 bootstrap 或產生加密 PIN：
@@ -447,6 +454,7 @@ Richart 帳戶是否出現在同一份存款清單、人工驗證流程與部署
 - **換密碼提醒**：官方 App 只在登入回應的 `remindPwdChange` 為 `Y` 時顯示可略過的定期換密碼提醒（立即變更、下次登入再進行變更、不變更）。連接器照常查帳，在同步寫入 cursor 時一併把 `passwordChangeRecommended` 存入 `encrypted_config`，設定頁據此提醒使用者到官方 App 變更。下一次成功同步沒有提醒，或使用者更新任一帳密欄位時清除。
 - **連線**：正式環境與遠端開發由 Worker 直接連線 `https://eb.ctbcbank.com/IMP/`，本機 `npm run dev` 使用 loopback Node TLS relay。銀行以是否為已綁定裝置判斷兩階段驗證，與連線機房無關，因此不經 Durable Object 代發。免費 Cloudflare 無法保證固定的台灣出口 IP。
 - **診斷**：`ctbc_mobile_resource_failed` 與 `ctbc_login_verification_required` 只記錄銀行 HTTP 狀態、登入請求次數、版本欄位、回應碼型別、描述分類、固定的驗證旗標與 `passwordChange`，不記錄帳密、帳號、cookie、token、OTP、原始 HTML 或確認時間戳。登入回應帶有 `forcePwdChange` 或 `remindPwdChange` 時另記 `ctbc_login_password_change`。兩處的換密碼欄位都只保留兩個字元以內的英數代碼，其他值只記型別，缺少時為 null。`SVC/0131` 與更新提示的分類只描述回應訊號，不代表已確認根因。
+- **前端錯誤原因**：銀行以業務代碼拒絕時，同步錯誤顯示失敗階段（登入、存款查詢、信用卡查詢）、可辨識的原因與 `sys/code`，例如「中國信託登入失敗，銀行未提供可辨識的原因（代碼 SVC/0131）」。只顯示固定文字與符合英數格式的代碼，不轉述銀行原文；登入回 `9015`（密碼錯誤）、`9030`（密碼錯誤次數達上限，兩者依官方 App 的提示判讀）、`SVC/9904`（查無登入資料）或描述明確指出帳密錯誤、鎖定時，顯示對應原因並標記 `needs_user_action`，暫停排程，避免無效重試或帳號鎖定。明細格式無法辨識時保留各自的固定訊息，其他未預期錯誤只顯示通用文字，並以 `ctbc_unexpected_error` 記錄錯誤類型與程式位置，不記錄訊息。
 - 寫入在同一個 promotion batch 核對登入時的設定版本；期間帳密已更新時，回滾金融資料、授權合併與 cursor。
 
 #### 授權與入帳合併
@@ -470,29 +478,37 @@ Email 驗證與部署環境的同步尚未驗證。網銀的「信任此瀏覽�
 
 排程與未帶人工驗證碼的手動同步以 Workers AI 辨識四位英數驗證碼，依共用自動驗證碼重試政策；只有 `ObankCaptchaRejectedError` 會重試。
 
+交易沒有備註時，銀行的 `displayMemo` 會是 `&nbsp;`，部分交易的備註則是無意義的「Account」；兩者的名稱都改以 `txnDesc`、`ftBankName` 與 `ftAcctNo` 組成，例如「轉出－範例銀行 ****1234」；沒有對方帳戶時只用 `txnDesc`，都沒有才用「王道銀行交易」。`****` 加末四碼是跨帳戶轉帳配對與固定轉帳辨識認得的格式，不要改成其他寫法。對方完整帳號（`ftAcctNo`、`diplayAcct`）不得保存。sourceId 仍以銀行原始備註計算，避免既有交易重複新增。
+
 #### 定存生命週期
 
 依官方 FAO01012 頁面，以 `repeats` 取得完整存單清單，再以 `tdAccountNumber` 查詢各筆 `tdDetail`；`contractDate` 為起息日，`maturityDate` 為到期日。連接器沿用清單的帳戶識別碼與餘額，明細只補日期，不保存完整存單號碼。
 
 - 完整清單及逐筆明細全部成功後，才撤下未再出現的定存。缺少清單、明細不符或解析不完整時整次失敗；明確的空陣列可撤下全部舊定存。
 - `inactive_at` 是確認來源不再列出存單的時間，不是實際結清日。同時寫入零餘額快照，保留之前的餘額歷史。到期日不作為自動結清條件，來源重新列出時恢復有效。
-- 成立活動須有銀行起息日，以及唯一的同幣別活存扣款；本金轉回須有前次有效快照、存單消失，以及其間唯一的活存本金入帳。同幣別有多個活存帳戶、同額候選不唯一、同日無法判定先後，或本金與利息合併入帳時，不推算活動。
+- 成立活動須有銀行起息日，以及唯一的同幣別活存扣款；本金轉回須有前次有效快照、存單消失，以及其間唯一的活存本金入帳。同一天、同金額的存單與活存交易筆數相同時逐一配對；同幣別有多個活存帳戶、筆數不同、同日無法判定先後，或本金與利息合併入帳時，不推算活動。
+- 遇假日時銀行會提前列出未來入帳日的交易並撤下存單，因此比對包含未來日期；本金轉回的入帳日最多可晚於撤下日 14 天。已撤下但尚未配對的存單，之後每次同步會再比對，已配對的存單與交易不重複比對。比對一併納入已保存的活存交易，避免同額候選滑出回溯範圍後誤判為唯一。
+- 沒有實際備註的活存交易依配對結果命名為「轉入定存」或「定存本金轉回」。與本金轉回同帳戶同日、備註為「Account」、金額小於當日本金且不等於任何存單本金的收入，推論為「定存利息」；其他「Account」不推測用途。
 - 衍生活動以 `transfer_peer_id` 綁定該活存交易，定存不參加一般同額配對。本金排除收支，另筆利息保留原有分類與計算。缺少來源日期或交易證據的歷史資料不自動補造。
 - 既有定存須在部署後同步一次，才會補上起息日與到期日。
 
 ### 華南銀行
 
+- **存款**：只抓餘額，沒有交易明細；集保有同一帳戶（銀行代碼、末四碼與幣別相同）時以集保的餘額與交易為準，集保沒有的帳戶仍顯示華南的餘額。帳務總覽頁首的查詢時間（`YYYYMMDDHHmmss`，14 位數）不可當成帳號；先前誤建的帳戶由 migration `0092` 清除。沒有辨識出幣別（欄位空白或不在辨識清單內）且餘額為 0 的帳戶以 `inactive_at` 停用、不顯示，有餘額時照常顯示；既有帳戶由 migration `0095` 停用。
 - **信用卡配對**：未出帳與帳單明細皆為 `posted`（未出帳標記 `raw.unbilled: true`），v2 交易由 `sync.ts` 提供 sourceId 的卡號末四碼，透過 `card-unbilled-write.ts` 在結帳後合併進帳單列；跨階段的明細序號或名稱不同不影響合併。未出帳頁抓取或解析未確認完整時（`cardUnbilledComplete: false`）僅寫入帳單、不做跨 ID 合併，避免誤刪既有未出帳列。
 - **帳單應繳**：依序取「累積應繳金額」「本期應繳總額」「本期應繳金額」，值為「-」視為 0；明細表第一列「上期應繳總額」不可當成本期應繳。只有缺少應繳欄位時，才以明細淨消費推算（扣除繳款與退款，最低為 0）。新臺幣正數為消費（存為負數），負數為繳款或退款（存為正數）；未出帳只有退款或繳款時淨額為 0，仍寫入 0 元快照。
 - **交易識別**：sourceId 以金額絕對值組成，沒有序號時，同卡同日等額的消費與退款會撞號：消費沿用原 ID，只有撞號的退款或繳款加上 `:credit`。
 - **無卡**：未出帳回應只含明確無卡提示時，不再查歷史帳單，仍解析已取得的存款。
+- **人機驗證**：銀行自 2026 年 12 月 22 日起，在登入頁以 Cloudflare Turnstile 取代圖形驗證碼，用來防範自動登入。頁面有 Turnstile 且沒有圖形驗證碼時，在填入帳密前以 `HncbHumanVerificationError` 停止並說明原因，不重試，也不嘗試通過或繞過；自動與人工驗證碼流程都適用。設定頁在尚未同步或最近一次同步為 `failed` 時顯示提示，條件與[將來銀行](#將來銀行)相同；確認銀行恢復圖形驗證碼後應移除。既有 session 仍有效時照常同步，失效後就無法再自動登入。以下圖形驗證碼的規則只在銀行恢復時適用。
 - **登入頁載入**：遠端 Browser Run 可能停在 `chromewebdata/` 錯誤頁。修改登入頁載入方式前，先以 CDP 取樣確認實際停滯點；`setRequestInterception`、`setJavaScriptEnabled(false)` 與 `document.write` 移植都已確認不可行。輔助用的 Worker `fetch` 必須設定 `AbortSignal.timeout`。導覽在 Puppeteer timeout 之外另設 6 秒硬逾時。
 - **登入失敗**：表單或驗證碼沒出現時，記錄導覽狀態與失敗請求的網路錯誤，自動同步依共用政策重開，最多三次準備；只有明確的驗證碼錯誤才重試 OCR，結果不明不重送帳密。驗證碼準備限 35 秒、同步限 120 秒，逾時先清理 Browser session（最多另需四秒）再回報；自動同步的 session 閒置期限為 60 秒，人工驗證碼保留 150 秒。
 - 分頁必須常駐 dialog 自動關閉 handler，否則未預期的 `alert` 會凍結頁面；送出登入時另有 handler 記錄訊息供成敗分類。
 
 ### 第一銀行
 
-- **信用卡交易**：未出帳與帳單明細皆為 `posted`（未出帳標記 `raw.unbilled: true`，並沿用原未出帳識別雜湊以平滑升級既有資料），由 `sync.ts` 提供帳戶的卡號末四碼，透過 `card-unbilled-write.ts` 銜接未出帳與帳單明細。同一 feed 內相同 identity 的多筆消費以序號保留，第一筆沿用舊 ID，第二筆起加序號。
+- **共用信用卡帳戶**：各卡共用帳戶 `credit:firstbank:main`（名稱固定為「第一銀行信用卡」），消費以 `CardNo` 末四碼標示 `cardLast4`，繳款與回饋等不帶卡號的列留空。銀行只在消費明細提供卡號，沒有消費的期別無法得知卡號，因此不得用卡號決定帳戶、帳單或繳款的識別。同一期若依卡片各回一張帳單，金額合計為一張。
+- **舊帳戶合併**：舊版依卡號拆成 `credit:firstbank:<末四碼>`，讀不到卡號時另建帳戶。`repository.ts` 的 `consolidateFirstbankCreditAccounts` 於取得銀行資料後、寫入前將舊帳戶併入共用帳戶，保留交易 `id` 與使用者設定；同日同額且同摘要的繳款只在雙向唯一時合併。同一次同步寫入的同期帳單視為不同卡片並合計，全部繳清才算繳清；較早寫入的視為副本，只補缺少的欄位。各卡餘額搬移前先換算為合計，後續寫入失敗時負債仍正確。`alignStoredFirstbankCardTransactionIds` 讓重新同步沿用既有交易，不重複新增。
+- **信用卡交易**：未出帳與帳單明細皆為 `posted`（未出帳標記 `raw.unbilled: true`，並沿用原未出帳識別雜湊以平滑升級既有資料），由 `repository.ts` 的 `firstbankCardId` 提供 `raw.cardLast4`，透過 `card-unbilled-write.ts` 銜接未出帳與帳單明細。同一 feed 內相同 identity 的多筆消費以序號保留，第一筆沿用舊 ID，第二筆起加序號。
 - **信用卡繳款配款**：`CMSQRY0006` 付款紀錄沒有已確認的帳期或付款唯一識別欄位。配款依付款日期由舊到新處理，只在到期月份或帳單期別唯一匹配時累加部分繳款，不任意挑一張帳單；到期帳單已繳清後不再累加後續付款。同月跨期且付款日已到新一期結帳日時，舊帳單遲繳與新帳單提前繳款無法區分，該筆保留未知。多次 `CMSQRY0006` 回應以完整紀錄內容合併，同一紀錄跨回應取出現次數的最大值，避免重複或部分重疊回應灌高已繳金額；單一回應內的同日同額分次繳款完整保留，交易 `sourceId` 以序號區分。
 - **重複登入**：`MULTI_SESSION_LOGIN` 視為登入受阻並標記 `needs_user_action`：不把「您已成功登入」當成可用 session，不點確認、不重送帳密、不重試 OCR；既有或人工驗證的 session 也要先檢查。頁面顯示「已登入導致無法操作」等占用訊息時，先嘗試確認或接管一次，仍無法進入才標記 `needs_user_action`。排程與手動都不強制登出其他裝置。
 - **信用卡入口**：切換時保留頂層網銀 frameset，確認 `getMenuObjById` 可用；遺失時回到 `/NetBank/frame.html` 等待載入，只在子頁框開啟功能總覽。不得把頂層頁直接導到 `01.jsp` 或信用卡 bridge，以免缺少官方 SSO 初始化而被登出。入口直接觸發既有 `a[data-func]` 的 click handler；入口不存在時重新取得功能頁並最多重試一次，觸發後的導覽中斷則等待原查詢回應，不重複送出。

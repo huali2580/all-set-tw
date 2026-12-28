@@ -1,16 +1,20 @@
 <p align="center">
-  <img src="apps/web/public/icon-512x512.png" alt="不用記帳 Logo" width="160">
+  <a href="https://tedlin1993.github.io/all-set-tw/"><img src="apps/web/public/icon-512x512.png" alt="不用記帳 Logo" width="160"></a>
 </p>
 
 # 不用記帳
 
 **ALL SET — 自動同步銀行、信用卡、投資與電子發票的自架個人財務整合工具。**
 
+[介紹頁](https://tedlin1993.github.io/all-set-tw/) · [支援資料來源](#支援資料來源) · [免費部署](#免費部署) · [安全機制](#安全機制) · [AI 助理](docs/006-mcp.md)
+
+<a href="https://tedlin1993.github.io/all-set-tw/#video"><img src="images/intro-cover.webp" alt="不用記帳介紹影片封面，點擊前往介紹頁觀看示範影片"></a>
+
+<p align="center"><a href="https://tedlin1993.github.io/all-set-tw/#video">▶ 觀看示範影片</a></p>
+
 [![請我喝杯咖啡](images/sponsor.svg)](https://tedlin1993.github.io/all-set-tw/sponsor/)
 
 使用 [Cloudflare 免費方案](https://developers.cloudflare.com/workers/platform/pricing/) 即可使用全部功能，無需自行準備伺服器。每日用量受免費額度限制。
-
-[支援資料來源](#支援資料來源) · [免費部署](#免費部署) · [安全機制](#安全機制) · [AI 助理](docs/006-mcp.md)
 
 ## 目前介面
 
@@ -20,17 +24,17 @@
 | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | <a href="images/screenshots/01-dashboard.png"><img src="images/screenshots/01-dashboard.png" alt="桌面版總覽畫面" width="720"></a> | <a href="images/screenshots/02-overview-mobile.png"><img src="images/screenshots/02-overview-mobile.png" alt="手機版總覽畫面" width="260"></a> |
 
-### 每月的錢都花在哪裡？
+### 每一筆收支，都在同一頁
 
-在「活動 → 分析」比較近半年的收入、支出與淨流入。選一個月份，就能查看各類收支占比。已配對的刷卡交易與電子發票只算一次。
+銀行、信用卡、投資與發票依日期排在一起，刷卡和發票配對後只算一次。
 
 <table>
   <tr>
-    <th width="60%">活動分析</th>
-    <th width="40%">資產清冊</th>
+    <th width="65%">活動明細</th>
+    <th width="35%">資產清冊</th>
   </tr>
   <tr>
-    <td rowspan="3"><a href="images/screenshots/04-activity.png"><img src="images/screenshots/04-activity.png" alt="近半年現金流趨勢與當月收支分類占比"></a></td>
+    <td rowspan="3"><a href="images/screenshots/06-activity-list.png"><img src="images/screenshots/06-activity-list.png" alt="依日期列出銀行、信用卡、投資與發票活動，含分類、帳戶與金額"></a></td>
     <td><a href="images/screenshots/03-assets.png"><img src="images/screenshots/03-assets.png" alt="按金融機構查看帳戶餘額與投資持倉"></a></td>
   </tr>
   <tr>
@@ -96,38 +100,46 @@
 
 本專案使用的 Workers、D1、Queues、Workers AI 與 Browser Run 均提供免費額度。各項免費額度並非無限；超過服務限制時，相關功能可能暫停至額度重置。
 
-### 部署前準備：註冊帳號
+不用寫程式，也不用買主機，照著四個步驟按就可以。建議用電腦操作，設定好之後手機也能看。
 
-請先註冊並登入以下兩個帳號；已有帳號可直接登入：
+### 步驟一：註冊兩個免費帳號
 
-- [Cloudflare 帳號](https://dash.cloudflare.com/sign-up)：用來部署網站、儲存金融資料與設定登入保護。
-- [GitHub 帳號](https://github.com/signup)：用來存放部署用的程式碼。
+- [Cloudflare](https://dash.cloudflare.com/sign-up)：用來放你的網站和資料。
+- [GitHub](https://github.com/signup)：用來放程式的副本。
 
-### 步驟一：一鍵部署
+已經有帳號就直接登入。
 
-點擊下方按鈕。Cloudflare 會在你的 GitHub 帳號建立新的 repository、自動建立 D1 Database，並部署至 Cloudflare Workers：
+### 步驟二：按下部署按鈕
+
+「部署」就是把程式安裝到你的 Cloudflare 帳號：
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TedLin1993/all-set-tw)
 
-首次使用時，依畫面透過 **Git account → New Github Connection → Install & Authorize** 授權 Cloudflare 存取 GitHub。
+第一次要讓 Cloudflare 連接 GitHub：點 **Git account**，選 **New GitHub connection**（下圖橘框），再照 GitHub 的畫面同意授權。
 
-開啟 **Protect with Cloudflare Access**，設定：
+上方如果出現 **Upgrade now!**，不用理它，免費方案就能用。
 
-- **Scope：All traffic**，保護正式與預覽部署
-- **Authentication policy：Cloudflare account**，限定你的 Cloudflare 帳戶成員登入
-- **Session duration**：可保留預設 **24 hours**；想延長可選 **7 days**
+<img src="images/deploy-github-connect.png" alt="Cloudflare 部署表單：展開 Git account 選單，選 New GitHub connection" width="500">
 
-<img src="images/deploy-access-on-create.png" alt="Access 套用至 All traffic 並選擇 Cloudflare account" width="700">
+### 步驟三：打開登入保護，再按 Deploy
 
-確認後點擊 **Deploy**，頁面會自動跳轉至 **Builds**。登入驗證設定會自動取得，後續更新也會沿用。
+在同一頁開啟 **Protect with Cloudflare Access**，這一步讓網站只有你能打開，請不要略過：
 
-### 步驟二：確認部署
+- **Scope** 改選 **All traffic**
+- **Authentication policy** 選 **Cloudflare account**
+- **Session duration** 是登入後多久要重新登入，可保留預設的 **24 hours**，想久一點可選 **7 days**
 
-1. 等該次 build 顯示成功後，點擊右上角的 **Visit** 開啟 Worker 的 `workers.dev` 網址；若未出現 **Visit** 按鈕，請先重新整理 Worker 頁面
-2. 進入網站後，前往「設定 → 資料來源」，按「新增資料來源」選擇機構並設定連接器
-3. 點擊同步以取得最新資料
+選好會像這樣，再按 **Deploy**：
 
-<a href="images/deploy-success.png"><img src="images/deploy-success.png" alt="Cloudflare build 成功畫面與右上角的 Visit 按鈕" width="700"></a>
+<img src="images/deploy-access-on-create.png" alt="開啟登入保護，選擇 All traffic 與 Cloudflare account" width="500">
+
+### 步驟四：打開網站，加入你的銀行
+
+1. 部署約需幾分鐘。完成後先重新整理頁面，右上角才會出現 **Visit** 按鈕，按下去打開網站
+2. 到「設定 → 資料來源」，按「新增資料來源」加入銀行或電子發票
+3. 按同步，取得最新資料
+
+<a href="images/deploy-success.png"><img src="images/deploy-success.png" alt="Cloudflare 部署成功畫面與右上角的 Visit 按鈕" width="700"></a>
 
 部署後可[延長登入期限](docs/005-deployment.md#延長登入期限)。登入遇到問題或需要更新版本時，請參考[進階部署與更新](docs/005-deployment.md)。
 
@@ -165,4 +177,3 @@
 本專案採用 [MIT License](LICENSE)，並保留原專案的著作權與授權聲明。
 
 > 本專案以 [kevchentw/taiwan-fin-hub](https://github.com/kevchentw/taiwan-fin-hub) 為基礎發展而來。感謝原作者與貢獻者奠定專案基礎。
-<!-- update trigger 2026-12-24 -->
